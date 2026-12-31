@@ -135,17 +135,3 @@ add_filter(
 	10,
 	2
 );
-
-/** [elasticstage_releases]: alle importierten CDs und Vinyls, neueste zuerst. */
-add_shortcode(
-	'elasticstage_releases',
-	function () {
-		if ( ! class_exists( 'WooCommerce' ) ) {
-			return '';
-		}
-		$ids = get_posts( array( 'post_type' => 'product', 'post_status' => 'publish', 'numberposts' => 200, 'fields' => 'ids', 'meta_key' => '_esi_key' ) );
-		return $ids
-			? do_shortcode( '[products ids="' . implode( ',', $ids ) . '" limit="24" columns="4" orderby="date" order="DESC" paginate="true"]' )
-			: '<p>Hier erscheinen in Kürze unsere CDs und Schallplatten.</p>';
-	}
-);
