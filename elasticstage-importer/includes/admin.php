@@ -1,16 +1,24 @@
 <?php
-/** Backend-Seite: Produkte → elasticStage Importer. */
+/** Backend-Seite: eigener Menüpunkt „elasticStage“. */
 
 defined( 'ABSPATH' ) || exit;
 
 function esi_admin_url() {
-	return admin_url( 'edit.php?post_type=product&page=esi' );
+	return admin_url( 'admin.php?page=esi' );
 }
 
 add_action(
 	'admin_menu',
 	function () {
-		add_submenu_page( 'edit.php?post_type=product', 'elasticStage Importer', 'elasticStage Importer', 'manage_woocommerce', 'esi', 'esi_page' );
+		add_menu_page( 'elasticStage Importer', 'elasticStage', 'manage_woocommerce', 'esi', 'esi_page', 'dashicons-album', '55.7' );
+	}
+);
+
+// Link „Öffnen“ in der Plugin-Liste.
+add_filter(
+	'plugin_action_links_' . plugin_basename( dirname( __DIR__ ) . '/elasticstage-importer.php' ),
+	function ( $links ) {
+		return array_merge( array( '<a href="' . esc_url( esi_admin_url() ) . '">Öffnen</a>' ), $links );
 	}
 );
 
