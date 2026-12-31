@@ -205,7 +205,7 @@ function esi_page() {
 		<input type="hidden" name="action" value="esi_settings">
 		<?php wp_nonce_field( 'esi_settings' ); ?>
 		<table class="form-table">
-			<tr><th><label for="esi-pages">Deine elasticStage-Seiten</label></th><td><textarea id="esi-pages" name="pages" rows="4" class="large-text code" placeholder="https://elasticstage.com/deine-seite"><?php echo esc_textarea( $s['pages'] ); ?></textarea><p class="description">Pro Zeile eine Adresse: am besten direkt das Release, z. B. https://elasticstage.com/dein-label/releases/dein-album</p></td></tr>
+			<tr><th><label for="esi-pages">Deine elasticStage-Seiten</label></th><td><textarea id="esi-pages" name="pages" rows="4" class="large-text code" placeholder="https://elasticstage.com/deine-seite"><?php echo esc_textarea( $s['pages'] ); ?></textarea><p class="description">Nur die Adresse deiner Verkaufsseite, z. B. https://elasticstage.com/oneberlinrecords. Alle CDs und Vinyls darauf werden gefunden, neue kommen täglich von selbst dazu.</p></td></tr>
 			<tr><th>Deine Preise in <?php echo esc_html( get_woocommerce_currency() ); ?></th><td>
 				<?php foreach ( esi_price_fields() as $k => $l ) : ?>
 					<label style="display:inline-block;margin:0 16px 8px 0"><?php echo esc_html( $l ); ?><br><input type="text" size="8" inputmode="decimal" name="prices[<?php echo esc_attr( $k ); ?>]" value="<?php echo esc_attr( str_replace( '.', ',', $s['prices'][ $k ] ?? '' ) ); ?>"></label>

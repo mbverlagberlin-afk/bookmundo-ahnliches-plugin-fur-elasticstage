@@ -206,7 +206,7 @@ function esi_parse( $raw ) {
 	return array(
 		'url'     => $url,
 		'title'   => $title,
-		'artist'  => sanitize_text_field( esi_artist( $title, $desc, ( $raw['artist'] ?? '' ) ? $raw['artist'] : ( $raw['page'] ?? '' ) ) ),
+		'artist'  => sanitize_text_field( ( $raw['artist'] ?? '' ) ? $raw['artist'] : esi_artist( $title, $desc, $raw['page'] ?? '' ) ),
 		'image'   => esc_url_raw( $ld && $ld['image'] ? $ld['image'] : ( $raw['image'] ?? '' ), array( 'https' ) ),
 		'desc'    => $desc,
 		'year'    => $year,
@@ -229,21 +229,34 @@ function esi_log_structure( $url, $html ) {
 	}
 }
 
-/** Release-Adressen einer Künstlerseite aus der Sitemap, falls elasticStage eine anbietet. */
-function esi_sitemap_links( $page ) {
-	$xml = esi_fetch( 'https://elasticstage.com/sitemap.xml' );
-	if ( is_wp_error( $xml ) ) {
-		esi_log( array( 'Sitemap: ' . $xml->get_error_message() ) );
-		return array();
+/**
+ * Alle CD-/Vinyl-Releases einer Verkaufsseite: Adresse => Künstler.
+ * Die Seite lädt ihre Liste über dieselbe öffentliche Abfrage nach; sie steht nicht im HTML.
+ */
+function esi_releases( $page, $html ) {
+	$name = esi_clean_title( esi_raw( $page, $html )['title'] );
+	$out  = array_fill_keys( esi_links( $page, $html ), $name );
+	if ( ! preg_match( '~:page="\s*\{\s*"uuid"\s*:\s*"([0-9a-f-]{36})"~i', html_entity_decode( $html, ENT_QUOTES | ENT_HTML5, 'UTF-8' ), $m ) ) {
+		return $out;
 	}
-	preg_match_all( '~<loc>\s*(https://(?:www\.)?elasticstage\.com/[^<\s]+\.xml)\s*</loc>~i', $xml, $subs );
-	esi_log( array( 'Sitemap: ' . strlen( $xml ) . ' Bytes', implode( ' ', array_slice( $subs[1], 0, 20 ) ) ) );
-	$links = esi_links( $page, $xml );
-	foreach ( array_slice( preg_grep( '~release|product~i', $subs[1] ), 0, 5 ) as $sub ) {
-		$more  = esi_fetch( $sub );
-		$links = is_wp_error( $more ) ? $links : array_merge( $links, esi_links( $page, $more ) );
+	$next = 'https://elasticstage.com/api/release_groups?media=Vinyl,CD&page=' . $m[1];
+	for ( $i = 0; $next && $i < 20; $i++ ) {
+		$json = esi_fetch( $next );
+		if ( is_wp_error( $json ) ) {
+			return $out ? $out : $json;
+		}
+		$data = json_decode( $json, true );
+		foreach ( (array) ( $data['data'] ?? array() ) as $item ) {
+			$url = esi_url( is_string( $item['url'] ?? null ) ? $item['url'] : '' );
+			if ( $url && esi_is_release( $url ) ) {
+				$out[ $url ] = is_string( $item['primary_artist'] ?? null ) && '' !== $item['primary_artist'] ? $item['primary_artist'] : $name;
+			}
+		}
+		// Falls die Liste einmal in Teilen kommt.
+		$more = $data['links']['next'] ?? '';
+		$next = is_string( $more ) && 0 === strpos( $more, 'https://elasticstage.com/api/release_groups?' ) && $more !== $next ? $more : '';
 	}
-	return array_values( array_unique( $links ) );
+	return $out;
 }
 
 /** Alle eingetragenen Seiten abrufen und importieren. Ergebnis landet auch im Protokoll. */
@@ -263,17 +276,16 @@ function esi_pull() {
 			$log[] = $html->get_error_message();
 			continue;
 		}
-		$links  = esi_links( $page, $html );
-		$artist = esi_clean_title( esi_raw( $page, $html )['title'] );
-		if ( ! $links ) {
-			$links = esi_sitemap_links( $page );
+		$found = esi_releases( $page, $html );
+		if ( is_wp_error( $found ) ) {
+			$log[] = $found->get_error_message();
+			continue;
 		}
-		if ( ! $links ) {
-			$log[] = 'Auf der Künstlerseite sind keine Releases auslesbar: ' . $page . ' – bitte die Adresse des Releases eintragen oder das Lesezeichen benutzen.';
+		if ( ! $found ) {
+			$log[] = 'Auf dieser Seite sind noch keine CDs oder Vinyls zu sehen: ' . $page;
+			esi_log_structure( $page, $html );
 		}
-		foreach ( $links as $link ) {
-			$queue[ $link ] = $artist;
-		}
+		$queue = array_merge( $queue, $found );
 	}
 	foreach ( $queue as $url => $artist ) {
 		$html = esi_fetch( $url );
