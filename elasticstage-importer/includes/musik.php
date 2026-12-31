@@ -28,8 +28,8 @@ function esi_music_page( $products ) {
 	$html = '<style>.esi-gitter{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:36px 24px;padding:44px 0}'
 		. '.esi-gitter article>a:first-child{display:block;text-decoration:none;color:inherit}'
 		. '.esi-gitter img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:8px;box-shadow:0 6px 20px rgba(17,78,92,.18)}'
-		. '.esi-gitter h3{margin:14px 0 4px;font-size:18px;line-height:1.35}.esi-gitter p{margin:0 0 6px}.esi-gitter .bl-btn{display:inline-block;margin-top:8px;text-decoration:none}</style>'
-		. '<div class="hdm"><div class="bl ue"><div class="bl-kopf"><div class="hdm-w"><div><h1>Musik</h1><p>CDs und Vinyl von OneBerlin Records. Gekauft und bezahlt wird bei elasticStage.</p></div></div></div><div class="hdm-w"><div class="esi-gitter">';
+		. '.esi-gitter h3{color:#114e5c;margin:14px 0 4px;font-size:18px;line-height:1.35}.esi-gitter p{margin:0 0 6px}.esi-gitter .bl-btn{display:inline-block;margin-top:8px;text-decoration:none}</style>'
+		. '<div class="hdm"><div class="bl ue"><div class="bl-kopf"><div class="hdm-w"><div><h1>Musik</h1><p style="color:#fff;margin:8px 0 0;max-width:none">CDs und Vinyl von OneBerlin Records. Gekauft und bezahlt wird bei elasticStage.</p></div></div></div><div class="hdm-w"><div class="esi-gitter">';
 	foreach ( $products as $p ) {
 		$html .= '<article>' . esi_card( $p ) . '<p>' . wp_kses_post( $p->get_price_html() ) . '</p>'
 			. '<a class="bl-btn" href="' . esc_url( $p->get_product_url() ) . '" target="_blank" rel="noopener" aria-label="' . esc_attr( $p->get_name() . ' bei elasticStage kaufen' ) . '">' . esc_html( $p->get_button_text() ) . '</a></article>';
