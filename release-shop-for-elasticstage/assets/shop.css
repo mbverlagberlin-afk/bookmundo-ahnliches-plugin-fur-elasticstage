@@ -1,0 +1,30 @@
+.esshop{container-type:inline-size;margin-block:1.5em}
+.esshop *{box-sizing:border-box}
+.esshop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:2em}
+.esshop-release{display:flex;flex-direction:column;gap:1em}
+.esshop-cover img,.esshop-nocover{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover}
+.esshop-nocover{background:repeating-radial-gradient(circle,#222 0 3px,#111 3px 6px)}
+.esshop-info h3{margin:0 0 .2em;font-size:1.25em;line-height:1.25}
+.esshop-info h3 a{color:inherit;text-decoration:none}
+.esshop-info h3 a:hover{text-decoration:underline}
+.esshop-info p{margin:0 0 .4em}
+.esshop-date,.esshop-note{font-size:.875em;opacity:.75}
+.esshop-info audio{width:100%;margin:.5em 0}
+.esshop-buttons{display:flex;flex-wrap:wrap;gap:.5em;margin-top:.75em}
+.esshop .esshop-btn{display:inline-flex;flex-wrap:wrap;justify-content:space-between;gap:.2em .75em;padding:.7em 1.1em;background:var(--esshop-accent);color:var(--esshop-on-accent);border:1px solid var(--esshop-accent);border-radius:4px;text-decoration:none;font-weight:600;line-height:1.3}
+.esshop a.esshop-btn:hover{opacity:.85}
+.esshop a.esshop-btn:focus-visible{outline:3px solid currentColor;outline-offset:2px;color:var(--esshop-on-accent)}
+.esshop .esshop-soon{background:none;color:inherit;border:1px dashed currentColor}
+.esshop-price{font-weight:400;white-space:nowrap}
+.esshop-tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:1.5em;margin-top:1.5em}
+.esshop-tracks h4{margin:0 0 .5em}
+.esshop-tracks small{font-weight:400;opacity:.75}
+.esshop-tracks ol{margin:0;padding-left:1.4em}
+.esshop-tracks li{padding:.25em 0}
+.esshop-tracks li time{float:right;font-variant-numeric:tabular-nums}
+.esshop-widget{margin:0;padding:16px;font:16px/1.5 system-ui,sans-serif;color:#1a1a1a;background:#fff}
+.esshop-widget .esshop{margin:0}
+@container (min-width:600px){
+.esshop-full,.esshop-page{flex-direction:row;gap:2em}
+.esshop-full>*,.esshop-page>*{flex:1 1 0;min-width:0}
+}
