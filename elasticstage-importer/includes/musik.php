@@ -24,7 +24,7 @@ function esi_card( $p ) {
 		. '<h3>' . esc_html( $p->get_name() ) . '</h3><p>' . esc_html( $p->get_attribute( 'Künstler' ) ) . '</p></a>';
 }
 
-function esi_music_page( $products ) {
+function esi_music_page( $products, $old ) {
 	$html = '<style>.esi-gitter{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:36px 24px;padding:44px 0}'
 		. '.esi-gitter article>a:first-child{display:block;text-decoration:none;color:inherit}'
 		. '.esi-gitter img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:8px;box-shadow:0 6px 20px rgba(17,78,92,.18)}'
@@ -34,7 +34,10 @@ function esi_music_page( $products ) {
 		$html .= '<article>' . esi_card( $p ) . '<p>' . wp_kses_post( $p->get_price_html() ) . '</p>'
 			. '<a class="bl-btn" href="' . esc_url( $p->get_product_url() ) . '" target="_blank" rel="noopener" aria-label="' . esc_attr( $p->get_name() . ' bei elasticStage kaufen' ) . '">' . esc_html( $p->get_button_text() ) . '</a></article>';
 	}
-	return $html . '</div></div></div></div>';
+	// „Demo einreichen“ und die Impressumszeile der bisherigen Seite bleiben stehen.
+	$demos = preg_match( '~<div class="bl-autor" id="demos">.*?</div></div>(?=<div class="mu-p"|</div>)~s', $old, $m ) ? $m[0] : '';
+	$ende  = preg_match( '~<p class="hdm-w hdm-klein hdm-ende">.*?</p>~s', $old, $m ) ? $m[0] : '';
+	return $html . '</div></div>' . $demos . '</div>' . $ende . '</div>';
 }
 
 add_filter(
@@ -52,7 +55,7 @@ add_filter(
 			return $output;
 		}
 		if ( 'musik' === $area ) {
-			return esi_music_page( $products );
+			return esi_music_page( $products, $output );
 		}
 		// Übersicht: nur die Kacheln im Abschnitt Musik austauschen.
 		$cards = implode( '', array_map( 'esi_card', $products ) );
