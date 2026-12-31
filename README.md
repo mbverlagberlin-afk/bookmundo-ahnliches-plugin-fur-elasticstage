@@ -1,9 +1,12 @@
 # bookmundo-ahnliches-plugin-fur-elasticstage
 
-Inoffizielles WordPress-Plugin: Künstler-Shop, Kaufbuttons und einbettbare Verkaufs-Widgets für elasticStage-Releases. Funktionen und Einrichtung stehen in [readme.txt](release-shop-for-elasticstage/readme.txt).
+Zwei inoffizielle WordPress-Plugins für elasticStage:
+
+- **elasticstage-importer**: das Gegenstück zum Bookmundo Importer. Liest Vinyl und CDs aus deinen elasticStage-Seiten und legt sie als WooCommerce-Produkte an (täglich oder per Lesezeichen aus dem Browser). Menü: Produkte > elasticStage Importer.
+- **release-shop-for-elasticstage**: eigenständiger Shop ohne WooCommerce, Releases von Hand gepflegt. Siehe [readme.txt](release-shop-for-elasticstage/readme.txt).
 
 ZIP zum Hochladen in WordPress bauen:
 
 ```sh
-zip -r release-shop-for-elasticstage.zip release-shop-for-elasticstage
+zip -r elasticstage-importer.zip elasticstage-importer
 ```
