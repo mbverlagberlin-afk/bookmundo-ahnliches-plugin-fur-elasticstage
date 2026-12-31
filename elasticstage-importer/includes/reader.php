@@ -12,7 +12,9 @@ function esi_url( $url ) {
 		|| ! in_array( strtolower( $p['host'] ), array( 'elasticstage.com', 'www.elasticstage.com' ), true ) ) {
 		return '';
 	}
-	return preg_match( '~^/([\w.%-]+)(/releases/[\w.%-]+)?/?$~', $p['path'] ?? '', $m )
+	// Sprachkürzel wie /de/ gehört nicht zur Künstlerseite.
+	$path = preg_replace( '~^/[a-z]{2}(?:-[a-z]{2})?(?=/(?!releases/)[^/])~i', '', $p['path'] ?? '' );
+	return preg_match( '~^/([\w.%-]+)(/releases/[\w.%-]+)?/?$~', $path, $m )
 		? 'https://elasticstage.com/' . $m[1] . ( $m[2] ?? '' )
 		: '';
 }
@@ -208,6 +210,7 @@ function esi_pull() {
 		sleep( 1 ); // Rücksichtsvoll abrufen.
 	}
 	$log = array_values( array_unique( $log ? $log : array( 'Keine elasticStage-Seite eingetragen.' ) ) );
+	esi_log( array_merge( array( 'Seiten: ' . str_replace( "\n", ', ', esi_settings()['pages'] ) ), $log ) );
 	update_option( 'esi_log', array( 'time' => time(), 'lines' => $log ), false );
 	return $log;
 }

@@ -48,6 +48,7 @@ add_action(
 				$pages[] = $url;
 			} else {
 				$bad[] = 'Kein gültiger elasticStage-Link: ' . $line;
+				esi_log( array( 'Kein gültiger Link: ' . $line ) );
 			}
 		}
 		update_option(

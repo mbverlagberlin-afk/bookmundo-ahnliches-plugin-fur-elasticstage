@@ -2,7 +2,7 @@
 /**
  * Plugin Name: elasticStage Importer für WooCommerce
  * Description: Liest Vinyl und CDs aus deinen elasticStage-Seiten aus und legt sie als WooCommerce-Produkte mit Kauflink an bzw. aktualisiert sie (täglich automatisch oder per Klick im Browser). Inoffizielles Plugin.
- * Version: 1.0.1
+ * Version: 1.0.2
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
@@ -14,7 +14,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'ESI_VERSION', '1.0.1' );
+define( 'ESI_VERSION', '1.0.2' );
 
 require __DIR__ . '/includes/reader.php';
 require __DIR__ . '/includes/products.php';
@@ -43,6 +43,26 @@ add_action(
 		}
 	}
 );
+
+// Nach einem Update einmal gleich im Hintergrund abrufen, nicht erst am nächsten Tag.
+add_action(
+	'init',
+	function () {
+		if ( get_option( 'esi_version' ) !== ESI_VERSION ) {
+			update_option( 'esi_version', ESI_VERSION );
+			$old = get_option( 'esi_log' );
+			if ( $old ) {
+				esi_log( array_merge( array( 'Letzter Abruf vor dem Update:' ), $old['lines'] ) );
+			}
+			wp_schedule_single_event( time(), 'esi_daily' );
+		}
+	}
+);
+
+/** Ergebnis zusätzlich ins PHP-Protokoll schreiben, damit sich Fehler nachvollziehen lassen. */
+function esi_log( $lines ) {
+	error_log( 'elasticStage Importer: ' . implode( ' | ', $lines ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+}
 
 function esi_settings() {
 	return wp_parse_args(
