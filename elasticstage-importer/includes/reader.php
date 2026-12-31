@@ -169,6 +169,22 @@ function esi_parse( $raw ) {
 	);
 }
 
+/** Kurzbeschreibung des Seitenaufbaus fürs Protokoll, wenn keine Releases erkannt wurden. */
+function esi_structure( $html ) {
+	$html = str_replace( '\\/', '/', $html );
+	preg_match_all( '~href=["\']([^"\']{1,150})~i', $html, $links );
+	preg_match_all( '~.{0,80}release.{0,120}~i', $html, $near );
+	$text = preg_replace( '~\s+~u', ' ', esi_raw( '', $html )['text'] );
+	return sprintf(
+		'Aufbau: %d Bytes; Titel "%s"; Links: %s; Umfeld "release": %s; Text: %s',
+		strlen( $html ),
+		esi_raw( '', $html )['title'],
+		implode( ' ', array_slice( array_unique( preg_grep( '~\.(css|js|png|svg|ico|woff2?)~', $links[1], PREG_GREP_INVERT ) ), 0, 40 ) ),
+		implode( ' ## ', array_slice( array_unique( $near[0] ), 0, 12 ) ),
+		mb_substr( $text, 0, 800 )
+	);
+}
+
 /** Alle eingetragenen Seiten abrufen und importieren. Ergebnis landet auch im Protokoll. */
 function esi_pull() {
 	$log   = array();
@@ -190,6 +206,7 @@ function esi_pull() {
 		$artist = esi_clean_title( esi_raw( $page, $html )['title'] );
 		if ( ! $links ) {
 			$log[] = 'Keine Releases gefunden: ' . $page;
+			esi_log( array( esi_structure( $html ) ) );
 		}
 		foreach ( $links as $link ) {
 			$queue[ $link ] = $artist;
