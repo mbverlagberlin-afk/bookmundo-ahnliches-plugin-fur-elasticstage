@@ -13,7 +13,7 @@
 				text.push(t);
 			}
 		}
-		return { url, artist, title: meta('og:title') || doc.title, image: meta('og:image'), desc: meta('og:description'), text: text.join('\n').slice(0, 6000) };
+		return { url, artist, title: meta('og:title') || doc.title, image: meta('og:image'), desc: meta('og:description'), text: text.join('\n').slice(0, 6000), ld: [...doc.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent) };
 	};
 	const clean = (p) => p.replace(/^\/[a-z]{2}(-[a-z]{2})?(?=\/(?!releases\/)[^/])/i, '').replace(/\/$/, '');
 	const page = clean(location.pathname).split('/')[1];
@@ -25,7 +25,7 @@
 		const res = await fetch(location.pathname).then((r) => (r.ok ? r.text() : '')).catch(() => '');
 		const fresh = read(new DOMParser().parseFromString(res || '<title></title>', 'text/html'), '', '');
 		const live = read(document, location.origin + location.pathname, link ? link.textContent.trim() : '');
-		out.push({ ...live, title: fresh.title || live.title, image: fresh.image || live.image, desc: fresh.desc || live.desc });
+		out.push({ ...live, artist: '', page: live.artist, title: fresh.title || live.title, image: fresh.image || live.image, desc: fresh.desc || live.desc, ld: fresh.ld });
 	} else {
 		const paths = [...new Set([...document.querySelectorAll('a[href]')].map((a) => clean(a.pathname)).filter((p) => p.startsWith('/' + page + '/releases/')))];
 		if (!paths.length) {
@@ -35,7 +35,8 @@
 		for (const p of paths) {
 			const res = await fetch(p);
 			if (res.ok) {
-				out.push(read(new DOMParser().parseFromString(await res.text(), 'text/html'), location.origin + p, name(document.title)));
+				out.push(read(new DOMParser().parseFromString(await res.text(), 'text/html'), location.origin + p, ''));
+				out[out.length - 1].page = name(document.title);
 			}
 		}
 	}

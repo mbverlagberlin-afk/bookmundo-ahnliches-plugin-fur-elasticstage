@@ -50,6 +50,7 @@ function esi_raw( $url, $html ) {
 	if ( ! $title && preg_match( '~<title[^>]*>(.*?)</title>~is', $html, $m ) ) {
 		$title = html_entity_decode( $m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 	}
+	preg_match_all( '~<script[^>]*application/ld\+json[^>]*>(.*?)</script>~is', $html, $ld );
 	$text = preg_replace( '~<(script|style|noscript|template|head)\b.*?</\1>~is', ' ', $html );
 	$text = html_entity_decode( preg_replace( '~<[^>]+>~', "\n", (string) $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 	return array(
@@ -59,6 +60,8 @@ function esi_raw( $url, $html ) {
 		'image'  => $meta( 'og:image' ),
 		'desc'   => $meta( 'og:description' ),
 		'text'   => $text,
+		'ld'     => $ld[1],
+		'page'   => preg_match( '~:page-name="\'([^"]*)\'"~', $html, $m ) ? html_entity_decode( $m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : '',
 	);
 }
 
@@ -99,6 +102,46 @@ function esi_prices( $text ) {
 	return $out;
 }
 
+/**
+ * Maschinenlesbare Produktdaten (schema.org) der Release-Seite: je Format ein Product,
+ * Beschreibung "<Titel> CD | Album", Preis und Währung im Offer.
+ */
+function esi_ld_products( $blocks ) {
+	$out = array();
+	foreach ( (array) $blocks as $json ) {
+		$data = json_decode( preg_replace( '~[\x00-\x1F]+~', ' ', (string) $json ), true );
+		if ( ! is_array( $data ) ) {
+			continue;
+		}
+		$data = $data['@graph'] ?? ( isset( $data['@type'] ) ? array( $data ) : $data );
+		foreach ( $data as $item ) {
+			if ( ! is_array( $item ) || 'Product' !== ( $item['@type'] ?? '' ) || ! is_string( $item['description'] ?? null )
+				|| ! preg_match( '~\b(vinyl|cd)\s*(?:\|\s*(.+))?$~i', trim( $item['description'] ), $m ) ) {
+				continue;
+			}
+			$offer = $item['offers'] ?? array();
+			$offer = isset( $offer[0] ) ? $offer[0] : $offer;
+			$price = (string) ( $offer['price'] ?? '' );
+			$cur   = (string) ( $offer['priceCurrency'] ?? '' );
+			$ok    = preg_match( '~^\d{1,5}(\.\d{1,2})?$~', $price ) && preg_match( '~^[A-Z]{3}$~', $cur );
+			$out[ strtolower( $m[1] ) ] = array(
+				'raw'      => $ok ? $price . ' ' . $cur : '',
+				'price'    => $ok ? $price : '',
+				'currency' => $ok ? $cur : '',
+				'kind'     => preg_match( '~single|ep\b~i', $m[2] ?? '' ) ? 'single' : 'album',
+				'image'    => is_string( $item['image'] ?? null ) ? $item['image'] : '',
+				'date'     => is_string( $item['releaseDate'] ?? null ) ? $item['releaseDate'] : '',
+			);
+		}
+	}
+	return $out;
+}
+
+/** Künstler aus "<Titel> by <Name> is ..." bzw. "von"; sonst der Name der Künstlerseite. */
+function esi_artist( $title, $desc, $fallback ) {
+	return preg_match( '~^' . preg_quote( $title, '~' ) . '\s+(?:by|von)\s+(.{2,60}?)(?:\s+(?:is|are|ist|sind)\b|[.,:–]|$)~iu', $desc, $m ) ? $m[1] : $fallback;
+}
+
 /** Rohdaten -> Release. null, wenn es keine Release-Seite ist oder kein Titel gefunden wurde. */
 function esi_parse( $raw ) {
 	$url   = esi_url( $raw['url'] ?? '' );
@@ -112,8 +155,9 @@ function esi_parse( $raw ) {
 	// Formate: jeder Preis gehört zur nächstgelegenen Formatbezeichnung davor.
 	// Die Bezeichnung muss am Zeilenanfang stehen; "Vinyl & CDs from £10.40" ist Werbung.
 	preg_match_all( '~^(?:12\W{0,3}\s*)?(vinyl|cd)\b(?!\s*(?:&|,|/|\+|and\b|und\b))~im', $flat, $labels, PREG_OFFSET_CAPTURE );
-	$formats = array();
-	foreach ( esi_prices( $flat ) as $p ) {
+	$formats = esi_ld_products( $raw['ld'] ?? array() );
+	$ld      = reset( $formats );
+	foreach ( $ld ? array() : esi_prices( $flat ) as $p ) {
 		$best = '';
 		foreach ( $labels[1] as $l ) {
 			if ( $l[1] < $p['pos'] && $p['pos'] - $l[1] < 100 ) {
@@ -126,12 +170,15 @@ function esi_parse( $raw ) {
 	}
 	// Ohne Preis zählt nur eine alleinstehende Bezeichnung (nicht Werbetext wie "Vinyl & CDs").
 	foreach ( array( 'vinyl' => '~^(12\W{0,3}\s*)?vinyl$~i', 'cd' => '~^cd$~i' ) as $key => $re ) {
-		if ( ! isset( $formats[ $key ] ) && preg_grep( $re, $lines ) ) {
+		if ( ! $ld && ! isset( $formats[ $key ] ) && preg_grep( $re, $lines ) ) {
 			$formats[ $key ] = array( 'raw' => '', 'price' => '', 'currency' => '' );
 		}
 	}
 
 	$year   = preg_match( '~\b((?:19|20)\d\d)\s*[•·|]\s*\d+\s*tracks?~iu', str_replace( "\n", ' ', $flat ), $m ) ? $m[1] : '';
+	if ( $ld && preg_match( '~\b((?:19|20)\d\d)\b~', $ld['date'], $m ) ) {
+		$year = $m[1];
+	}
 	$count  = preg_match( '~\b(\d{1,2})\s*tracks?\b~i', $flat, $m ) ? (int) $m[1] : 0;
 	$length = preg_match( '~\b(\d{1,3})\s*min(?:\s*(\d{1,2})\s*sec)?~i', $flat, $m ) ? sprintf( '%d:%02d', $m[1], $m[2] ?? 0 ) : '';
 
@@ -153,14 +200,14 @@ function esi_parse( $raw ) {
 	$tracks = $found === $count ? $tracks : array();
 
 	$desc = sanitize_textarea_field( $raw['desc'] ?? '' );
-	if ( preg_match( '~elasticstage|on-demand~i', $desc ) ) {
+	if ( ! $ld && preg_match( '~elasticstage|on-demand~i', $desc ) ) {
 		$desc = ''; // Werbetext der Plattform, keine Beschreibung.
 	}
 	return array(
 		'url'     => $url,
 		'title'   => $title,
-		'artist'  => sanitize_text_field( $raw['artist'] ?? '' ),
-		'image'   => esc_url_raw( $raw['image'] ?? '', array( 'https' ) ),
+		'artist'  => sanitize_text_field( esi_artist( $title, $desc, ( $raw['artist'] ?? '' ) ? $raw['artist'] : ( $raw['page'] ?? '' ) ) ),
+		'image'   => esc_url_raw( $ld && $ld['image'] ? $ld['image'] : ( $raw['image'] ?? '' ), array( 'https' ) ),
 		'desc'    => $desc,
 		'year'    => $year,
 		'length'  => $length,
@@ -169,20 +216,34 @@ function esi_parse( $raw ) {
 	);
 }
 
-/** Kurzbeschreibung des Seitenaufbaus fürs Protokoll, wenn keine Releases erkannt wurden. */
-function esi_structure( $html ) {
-	$html = str_replace( '\\/', '/', $html );
-	preg_match_all( '~href=["\']([^"\']{1,150})~i', $html, $links );
-	preg_match_all( '~.{0,80}release.{0,120}~i', $html, $near );
-	$text = preg_replace( '~\s+~u', ' ', esi_raw( '', $html )['text'] );
-	return sprintf(
-		'Aufbau: %d Bytes; Titel "%s"; Links: %s; Umfeld "release": %s; Text: %s',
-		strlen( $html ),
-		esi_raw( '', $html )['title'],
-		implode( ' ', array_slice( array_unique( preg_grep( '~\.(css|js|png|svg|ico|woff2?)~', $links[1], PREG_GREP_INVERT ) ), 0, 40 ) ),
-		implode( ' ## ', array_slice( array_unique( $near[0] ), 0, 12 ) ),
-		mb_substr( $text, 0, 800 )
-	);
+/** Schreibt den Seitenaufbau ins Protokoll, wenn auf einer Seite nichts erkannt wurde (ohne Länderliste und Sitzungsdaten). */
+function esi_log_structure( $url, $html ) {
+	$data = html_entity_decode( $html, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+	$data = preg_replace( '~"all_countries_list":\{[^}]*\},?~', '', $data );
+	$data = preg_replace( '~("?(?:csrf|_token|token|nonce)[\w-]*"?\s*(?:[:=]|content=)\s*)"[^"]*"~i', '$1"***"', $data );
+	$data = preg_replace( '~<meta[^>]*csrf[^>]*>|<style\b.*?</style>|<svg\b.*?</svg>|<link\b[^>]*>~is', '', $data );
+	$data = trim( preg_replace( '~\s+~u', ' ', str_replace( '\\/', '/', $data ) ) );
+	$all  = mb_str_split( mb_substr( $data, 0, 24000 ), 3000 );
+	foreach ( $all as $i => $part ) {
+		esi_log( array( sprintf( 'Aufbau %s Teil %d/%d (%d Bytes)', $url, $i + 1, count( $all ), strlen( $html ) ), $part ) );
+	}
+}
+
+/** Release-Adressen einer Künstlerseite aus der Sitemap, falls elasticStage eine anbietet. */
+function esi_sitemap_links( $page ) {
+	$xml = esi_fetch( 'https://elasticstage.com/sitemap.xml' );
+	if ( is_wp_error( $xml ) ) {
+		esi_log( array( 'Sitemap: ' . $xml->get_error_message() ) );
+		return array();
+	}
+	preg_match_all( '~<loc>\s*(https://(?:www\.)?elasticstage\.com/[^<\s]+\.xml)\s*</loc>~i', $xml, $subs );
+	esi_log( array( 'Sitemap: ' . strlen( $xml ) . ' Bytes', implode( ' ', array_slice( $subs[1], 0, 20 ) ) ) );
+	$links = esi_links( $page, $xml );
+	foreach ( array_slice( preg_grep( '~release|product~i', $subs[1] ), 0, 5 ) as $sub ) {
+		$more  = esi_fetch( $sub );
+		$links = is_wp_error( $more ) ? $links : array_merge( $links, esi_links( $page, $more ) );
+	}
+	return array_values( array_unique( $links ) );
 }
 
 /** Alle eingetragenen Seiten abrufen und importieren. Ergebnis landet auch im Protokoll. */
@@ -205,8 +266,10 @@ function esi_pull() {
 		$links  = esi_links( $page, $html );
 		$artist = esi_clean_title( esi_raw( $page, $html )['title'] );
 		if ( ! $links ) {
-			$log[] = 'Keine Releases gefunden: ' . $page;
-			esi_log( array( esi_structure( $html ) ) );
+			$links = esi_sitemap_links( $page );
+		}
+		if ( ! $links ) {
+			$log[] = 'Auf der Künstlerseite sind keine Releases auslesbar: ' . $page . ' – bitte die Adresse des Releases eintragen oder das Lesezeichen benutzen.';
 		}
 		foreach ( $links as $link ) {
 			$queue[ $link ] = $artist;
@@ -223,6 +286,9 @@ function esi_pull() {
 		}
 		$raw     = array( 'artist' => $artist ) + esi_raw( $url, $html );
 		$release = esi_parse( $raw );
+		if ( ! $release || ! $release['formats'] ) {
+			esi_log_structure( $url, $html );
+		}
 		$log     = array_merge( $log, $release && $release['formats'] ? esi_save( $release ) : array( 'Kein Vinyl/CD erkannt: ' . $url ) );
 		sleep( 1 ); // Rücksichtsvoll abrufen.
 	}

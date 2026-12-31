@@ -22,6 +22,15 @@ add_filter(
 	}
 );
 
+function esi_price_fields() {
+	return array(
+		'cd_album'     => 'CD-Album',
+		'cd_single'    => 'CD-Single/EP',
+		'vinyl_album'  => 'Vinyl-Album',
+		'vinyl_single' => 'Vinyl-Single/EP',
+	);
+}
+
 /** Gemeinsame Prüfung aller Formulare. */
 function esi_check( $action ) {
 	if ( ! current_user_can( 'manage_woocommerce' ) || ! current_user_can( 'publish_products' ) ) {
@@ -51,9 +60,17 @@ add_action(
 				esi_log( array( 'Kein gültiger Link: ' . $line ) );
 			}
 		}
+		$prices = array();
+		foreach ( array_keys( esi_price_fields() ) as $k ) {
+			$price = str_replace( ',', '.', sanitize_text_field( wp_unslash( $_POST['prices'][ $k ] ?? '' ) ) );
+			if ( preg_match( '~^\d{1,5}(\.\d{1,2})?$~', $price ) ) {
+				$prices[ $k ] = $price;
+			}
+		}
 		update_option(
 			'esi_settings',
 			array(
+				'prices' => $prices,
 				'pages'  => implode( "\n", array_unique( $pages ) ),
 				'auto'   => ! empty( $_POST['auto'] ),
 				'status' => 'draft' === ( $_POST['status'] ?? '' ) ? 'draft' : 'publish',
@@ -68,17 +85,19 @@ add_action(
 	'admin_post_esi_import',
 	function () {
 		esi_check( 'esi_import' );
-		$log = array();
+		$log  = array();
+		$urls = array();
 		foreach ( (array) wp_unslash( $_POST['r'] ?? array() ) as $in ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- einzeln unten.
 			$url = esi_url( $in['url'] ?? '' );
 			if ( ! esi_is_release( $url ) || '' === trim( $in['title'] ?? '' ) ) {
 				continue;
 			}
+			$urls[]  = $url;
 			$formats = array();
 			foreach ( esi_formats() as $key => $label ) {
 				if ( ! empty( $in['on'][ $key ] ) ) {
 					$price           = str_replace( ',', '.', trim( $in['price'][ $key ] ?? '' ) );
-					$formats[ $key ] = array( 'raw' => '', 'price' => preg_match( '~^\d{1,5}(\.\d{1,2})?$~', $price ) ? $price : '', 'currency' => get_woocommerce_currency() );
+					$formats[ $key ] = array( 'raw' => '', 'price' => preg_match( '~^\d{1,5}(\.\d{1,2})?$~', $price ) ? $price : '', 'currency' => get_woocommerce_currency(), 'kind' => 'single' === ( $in['kind'] ?? '' ) ? 'single' : 'album' );
 				}
 			}
 			$log = array_merge(
@@ -98,6 +117,10 @@ add_action(
 				)
 			);
 		}
+		// Gefundene Releases merken, damit der tägliche Abgleich sie kennt.
+		$s          = esi_settings();
+		$s['pages'] = implode( "\n", array_unique( array_filter( array_merge( explode( "\n", $s['pages'] ), $urls ) ) ) );
+		update_option( 'esi_settings', $s );
 		esi_done( $log ? $log : array( 'Nichts ausgewählt.' ) );
 	}
 );
@@ -125,6 +148,7 @@ function esi_preview( $raws ) {
 		foreach ( array( 'url', 'image', 'desc', 'year', 'length' ) as $k ) {
 			echo '<input type="hidden" name="' . esc_attr( $n . '[' . $k . ']' ) . '" value="' . esc_attr( $r[ $k ] ) . '">';
 		}
+		echo '<input type="hidden" name="' . esc_attr( $n . '[kind]' ) . '" value="' . esc_attr( current( $r['formats'] )['kind'] ?? 'album' ) . '">';
 		foreach ( array( 'title' => 'Titel', 'artist' => 'Künstler' ) as $k => $l ) {
 			echo '<p><label>' . esc_html( $l ) . '<br><input type="text" class="regular-text" name="' . esc_attr( $n . '[' . $k . ']' ) . '" value="' . esc_attr( $r[ $k ] ) . '"></label></p>';
 		}
@@ -181,7 +205,12 @@ function esi_page() {
 		<input type="hidden" name="action" value="esi_settings">
 		<?php wp_nonce_field( 'esi_settings' ); ?>
 		<table class="form-table">
-			<tr><th><label for="esi-pages">Deine elasticStage-Seiten</label></th><td><textarea id="esi-pages" name="pages" rows="4" class="large-text code" placeholder="https://elasticstage.com/deine-seite"><?php echo esc_textarea( $s['pages'] ); ?></textarea><p class="description">Eine Künstlerseite oder ein Release pro Zeile.</p></td></tr>
+			<tr><th><label for="esi-pages">Deine elasticStage-Seiten</label></th><td><textarea id="esi-pages" name="pages" rows="4" class="large-text code" placeholder="https://elasticstage.com/deine-seite"><?php echo esc_textarea( $s['pages'] ); ?></textarea><p class="description">Pro Zeile eine Adresse: am besten direkt das Release, z. B. https://elasticstage.com/dein-label/releases/dein-album</p></td></tr>
+			<tr><th>Deine Preise in <?php echo esc_html( get_woocommerce_currency() ); ?></th><td>
+				<?php foreach ( esi_price_fields() as $k => $l ) : ?>
+					<label style="display:inline-block;margin:0 16px 8px 0"><?php echo esc_html( $l ); ?><br><input type="text" size="8" inputmode="decimal" name="prices[<?php echo esc_attr( $k ); ?>]" value="<?php echo esc_attr( str_replace( '.', ',', $s['prices'][ $k ] ?? '' ) ); ?>"></label>
+				<?php endforeach; ?>
+				<p class="description">Einmal eintragen, was Käufer bei elasticStage zahlen. Wird benutzt, wenn elasticStage nur Dollar meldet. Leer = im Shop steht „Preis bei elasticStage“.</p></td></tr>
 			<tr><th>Täglicher Abruf</th><td><label><input type="checkbox" name="auto" value="1" <?php checked( $s['auto'] ); ?>> eingeschaltet</label></td></tr>
 			<tr><th><label for="esi-status">Neue Produkte</label></th><td><select id="esi-status" name="status"><option value="publish">sofort veröffentlichen</option><option value="draft" <?php selected( $s['status'], 'draft' ); ?>>als Entwurf anlegen</option></select></td></tr>
 			<tr><th><label for="esi-label">Musiklabel</label></th><td><input id="esi-label" type="text" class="regular-text" name="label" value="<?php echo esc_attr( $s['label'] ); ?>"></td></tr>

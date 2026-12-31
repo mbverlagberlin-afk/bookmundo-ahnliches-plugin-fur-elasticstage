@@ -71,6 +71,7 @@ function esi_save( $r ) {
 		$f     = $r['formats'][ $key ];
 		$name  = $r['title'] . ' (' . $label . ')';
 		$price = '' !== $f['price'] && get_woocommerce_currency() === $f['currency'] ? $f['price'] : '';
+		$own   = esi_settings()['prices'][ $key . '_' . ( $f['kind'] ?? 'album' ) ] ?? '';
 		$ids   = get_posts( array( 'post_type' => 'product', 'post_status' => array( 'publish', 'draft', 'pending', 'private', 'future', 'trash' ), 'numberposts' => 1, 'fields' => 'ids', 'meta_key' => '_esi_key', 'meta_value' => $r['url'] . '|' . $key ) );
 		if ( $ids && 'trash' === get_post_status( $ids[0] ) ) {
 			$log[] = $name . ': übersprungen (liegt im Papierkorb)';
@@ -84,6 +85,9 @@ function esi_save( $r ) {
 		$product->set_product_url( $r['url'] );
 		if ( '' !== $price ) {
 			$product->set_regular_price( $price );
+		} elseif ( '' !== $own && in_array( (string) $product->get_regular_price(), array( '', (string) $product->get_meta( '_esi_own' ) ), true ) ) {
+			$product->update_meta_data( '_esi_own', $own );
+			$product->set_regular_price( $own ); // Eigener Europreis, solange elasticStage nur Fremdwährung liefert.
 		}
 		if ( ! $product->get_image_id() ) {
 			$product->set_image_id( esi_cover( $r['image'], $r['title'] ) );
@@ -107,18 +111,27 @@ function esi_save( $r ) {
 			}
 			$product->set_attributes( $attributes );
 			$product->update_meta_data( '_esi_key', $r['url'] . '|' . $key );
-			// Ohne Preis in Shopwährung nie ungeprüft veröffentlichen.
-			$product->set_status( '' === $price ? 'draft' : esi_settings()['status'] );
+			$product->set_status( esi_settings()['status'] );
 		}
 		$id = $product->save();
 		if ( ! $ids ) {
 			wp_set_object_terms( $id, $label, 'product_tag' );
 		}
 		$line = $name . ': ' . ( $ids ? 'aktualisiert' : ( 'publish' === $product->get_status() ? 'neu angelegt' : 'als Entwurf angelegt' ) );
-		if ( '' === $price ) {
-			$line .= $f['raw'] ? ' – Preis nicht übernommen, elasticStage zeigte ' . $f['raw'] : ' – kein Preis gefunden';
+		if ( '' === (string) $product->get_regular_price() ) {
+			$line .= ' – ohne Preis' . ( $f['raw'] ? ', elasticStage meldet ' . $f['raw'] : '' ) . '. Europreis unten eintragen.';
 		}
 		$log[] = $line;
 	}
 	return $log;
 }
+
+// Importierte Produkte ohne Europreis: Hinweis statt leerer Stelle.
+add_filter(
+	'woocommerce_empty_price_html',
+	function ( $html, $product ) {
+		return $product->get_meta( '_esi_key' ) ? '<span class="esi-price">Preis bei elasticStage</span>' : $html;
+	},
+	10,
+	2
+);
